@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignBridge Clinic — sign in your language, be understood</title>
+<style>
+:root{--bg:#0b1220;--card:#141e33;--ink:#eef2ff;--mut:#9fb0d0;--acc:#4dd0a6;--warn:#ffb454;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:28px 20px 8px;max-width:1100px;margin:auto}h1{margin:0;font-size:34px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);max-width:720px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1100px;margin:16px auto;padding:0 20px 40px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid #243252;border-radius:16px;padding:18px}
+.card h2{margin:0 0 4px;font-size:20px}.hint{color:var(--mut);font-size:14px;margin:0 0 12px}
+video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;object-fit:cover}
+button{background:var(--acc);color:#04241a;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button.ghost{background:transparent;color:var(--ink);border:1px solid #35507e}
+button:disabled{opacity:.45;cursor:wait}
+textarea,input[type=url]{width:100%;background:#0d1628;color:var(--ink);border:1px solid #2b3f66;border-radius:10px;padding:11px;margin-top:8px}
+.out{margin-top:14px;background:#0d1628;border-radius:12px;padding:14px;min-height:64px;white-space:pre-wrap}
+.flag{display:inline-block;background:#24365c;border-radius:999px;padding:2px 10px;margin:2px;font-size:13px}
+.urgent{border:2px solid var(--bad)}.status{color:var(--warn);font-size:14px;min-height:20px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style></head><body>
+<header>
+<h1>Sign<span>Bridge</span> Clinic</h1>
+<p class="sub">A Deaf patient signs. The clinic understands — no interpreter wait, no writing back and forth.
+Powered by Sign-Speak <strong>IRIS 5</strong>: ASL → English text, triage card, and voice; staff replies return as a signing avatar.</p>
+<p class="status" id="health" role="status"></p>
+</header>
+<main class="grid">
+<section class="card" aria-labelledby="p">
+<h2 id="p">🤟 Patient signs</h2>
+<p class="hint">Record with the camera, or upload / paste a signing clip. IRIS 5 translates it; we flag pain, fever, medication and urgency for staff.</p>
+<video id="cam" autoplay muted playsinline aria-label="Camera preview"></video>
+<div>
+<button id="rec">● Record signing</button>
+<button id="stop" class="ghost" disabled>■ Stop &amp; translate</button>
+<label class="ghost" style="display:inline-block;padding:10px 14px;border:1px solid #35507e;border-radius:10px;cursor:pointer">Upload clip
+<input id="file" type="file" accept="video/*" hidden></label>
+</div>
+<input id="vurl" type="url" placeholder="…or paste a direct https video URL" aria-label="Video URL">
+<button id="urlBtn" class="ghost">Translate URL</button>
+<p class="status" id="pStatus" role="status"></p>
+<div class="out" id="pOut" aria-live="polite">Translation will appear here.</div>
+<button id="speakBtn" class="ghost" disabled>🔊 Speak translation aloud</button>
+</section>
+
+<section class="card" aria-labelledby="s">
+<h2 id="s">🧑‍⚕️ Staff replies in sign</h2>
+<p class="hint">Type what you'd say. The patient sees it signed by an avatar, with captions — not just text on a screen.</p>
+<textarea id="staffText" rows="4">Hello, I'm Dr. Lee. Your blood test looks good. Take this medicine twice a day, and come back in one week.</textarea>
+<button id="genBtn">Generate signing avatar</button>
+<p class="status" id="sStatus" role="status"></p>
+<video id="avatar" controls playsinline aria-label="Signing avatar reply"></video>
+<div class="out" id="sOut" aria-live="polite">Avatar reply will appear here.</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let lastText='';
+fetch('/api/health').then(r=>r.json()).then(h=>{
+  $('health').textContent=h.apiKeyConfigured?'● Sign-Speak API connected ('+h.model+')':'● Demo mode: server API key not configured yet — UI fully wired, add SIGN_SPEAK_API_KEY to go live.';
+}).catch(()=>{});
+async function poll(kind,id,statusEl){
+  for(let i=0;i<90;i++){
+    const r=await fetch(`/api/jobs/${kind}/${id}`); const d=await r.json();
+    if(!r.ok) throw new Error(d.error||r.status);
+    statusEl.textContent='Status: '+d.status+' …';
+    if(d.status==='completed') return d;
+    if(d.status==='failed'||d.status==='canceled') throw new Error('Job '+d.status+': '+JSON.stringify(d.error||''));
+    await sleep(3000);
+  } throw new Error('Timed out waiting for job');
+}
+function showTranslation(d){
+  lastText=d.text||(d.segments||[]).map(s=>s.text).join(' ')||'(no text returned)';
+  const t=d.triage||{flags:[]};
+  $('pOut').className='out'+(t.urgent?' urgent':'');
+  $('pOut').innerHTML='';
+  const p=document.createElement('div'); p.textContent='“'+lastText+'”'; $('pOut').appendChild(p);
+  if(t.flags.length){const f=document.createElement('div');f.innerHTML='<strong>Triage flags:</strong> '+
+    t.flags.map(x=>`<span class="flag">${x}</span>`).join('')+(t.urgent?' <strong style="color:var(--bad)">⚠ URGENT — alert staff now</strong>':'');
+    $('pOut').appendChild(f);}
+  if(d.segments&&d.segments.length){const s=document.createElement('div');s.style.color='var(--mut)';
+    s.textContent=d.segments.map(x=>`[${x.start?.toFixed?.(1)??x.start}s] ${x.text}`).join('\n');$('pOut').appendChild(s);}
+  $('speakBtn').disabled=false;
+}
+async function translatePayload(payload){
+  $('pStatus').textContent='Sending to IRIS 5…';
+  const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json(); if(!r.ok) throw new Error(d.error||r.status);
+  showTranslation(await poll('sign/translations',d.id,$('pStatus')));
+  $('pStatus').textContent='Done ✓';
+}
+$('urlBtn').onclick=async()=>{try{await translatePayload({videoUrl:$('vurl').value.trim()})}catch(e){$('pStatus').textContent='⚠ '+e.message}};
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    $('pStatus').textContent='Uploading clip…';
+    const fd=new FormData(); fd.append('purpose','input'); fd.append('file',f);
+    const r=await fetch('/api/translate',{method:'POST',body:fd}); const d=await r.json();
+    if(!r.ok) throw new Error(d.error||r.status);
+    let file=d.file;
+    while(file.status==='processing'){await sleep(2500);file=await (await fetch('/api/files/'+file.id)).json();$('pStatus').textContent='File: '+file.status+'…';}
+    if(file.status!=='ready') throw new Error('File '+file.status+': '+JSON.stringify(file.error||''));
+    const r2=await fetch('/api/translate-file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileId:file.id})});
+    const job=await r2.json(); if(!r2.ok) throw new Error(job.error||r2.status);
+    showTranslation(await poll('sign/translations',job.id,$('pStatus'))); $('pStatus').textContent='Done ✓';
+  }catch(err){$('pStatus').textContent='⚠ '+err.message}
+};
+let stream,recorder,chunks=[];
+$('rec').onclick=async()=>{
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+    $('cam').srcObject=stream; chunks=[];
+    recorder=new MediaRecorder(stream); recorder.ondataavailable=e=>chunks.push(e.data);
+    recorder.start(); $('rec').disabled=true; $('stop').disabled=false; $('pStatus').textContent='Recording… sign now, then Stop.';
+  }catch(e){$('pStatus').textContent='⚠ Camera: '+e.message}
+};
+$('stop').onclick=()=>{
+  recorder.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop()); $('rec').disabled=false; $('stop').disabled=true;
+    const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});
+    const buf=await blob.arrayBuffer(); let bin=''; const bytes=new Uint8Array(buf);
+    for(let i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    try{await translatePayload({data:btoa(bin),mimeType:blob.type})}catch(e){$('pStatus').textContent='⚠ '+e.message}
+  };
+  recorder.stop();
+};
+$('speakBtn').onclick=async()=>{
+  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:lastText})});
+  if(!r.ok){$('pStatus').textContent='⚠ '+(await r.json()).error;return;}
+  new Audio(URL.createObjectURL(await r.blob())).play();
+};
+$('genBtn').onclick=async()=>{
+  try{
+    $('sStatus').textContent='Generating avatar…';
+    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('staffText').value})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.error||r.status);
+    const done=await poll('sign/generations',d.id,$('sStatus'));
+    const out=done.output||{};
+    const src=out.url||out.download_url||out.video_url||done.video_url;
+    if(src){$('avatar').src=src;$('sOut').textContent='Signed reply ready ▶';}
+    else $('sOut').textContent=JSON.stringify(done,null,2);
+    $('sStatus').textContent='Done ✓';
+  }catch(e){$('sStatus').textContent='⚠ '+e.message}
+};
+</script></body></html>
