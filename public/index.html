@@ -16,7 +16,7 @@ button:disabled{opacity:.45;cursor:wait}
 textarea,input[type=url]{width:100%;background:#0d1628;color:var(--ink);border:1px solid #2b3f66;border-radius:10px;padding:11px;margin-top:8px}
 .out{margin-top:14px;background:#0d1628;border-radius:12px;padding:14px;min-height:64px;white-space:pre-wrap}
 .flag{display:inline-block;background:#24365c;border-radius:999px;padding:2px 10px;margin:2px;font-size:13px}
-.urgent{border:2px solid var(--bad)}.status{color:var(--warn);font-size:14px;min-height:20px}
+.urgent{border:2px solid var(--bad)}.priority{border:2px solid var(--warn)}.flag.urgentF{background:#5c2430}.flag.priorityF{background:#5c4524}.status{color:var(--warn);font-size:14px;min-height:20px}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 </style></head><body>
 <header>
@@ -38,21 +38,29 @@ Powered by Sign-Speak <strong>IRIS 5</strong>: ASL → English text, triage card
 </div>
 <input id="vurl" type="url" placeholder="…or paste a direct https video URL" aria-label="Video URL">
 <button id="urlBtn" class="ghost">Translate URL</button>
+<button id="sampleClipBtn">▶ Try Sign-Speak sample ASL clip</button>
+<button id="sampleBtn" class="ghost">Preview triage card (SAMPLE text)</button>
 <p class="status" id="pStatus" role="status"></p>
 <div class="out" id="pOut" aria-live="polite">Translation will appear here.</div>
 <button id="speakBtn" class="ghost" disabled>🔊 Speak translation aloud</button>
+<button id="exportBtn" class="ghost" disabled>⬇ Export transcript (.txt)</button>
+<p class="hint">Privacy: clips go to the Sign-Speak API for translation only; nothing is stored by this app. Triage flags are an aid for staff, not a diagnosis — a qualified interpreter remains the standard for complex care.</p>
 </section>
 
 <section class="card" aria-labelledby="s">
 <h2 id="s">🧑‍⚕️ Staff replies in sign</h2>
 <p class="hint">Type what you'd say. The patient sees it signed by an avatar, with captions — not just text on a screen.</p>
 <textarea id="staffText" rows="4">Hello, I'm Dr. Lee. Your blood test looks good. Take this medicine twice a day, and come back in one week.</textarea>
+<div><button class="ghost preset">We will see you now. Please follow me.</button><button class="ghost preset">Take this medicine twice a day for one week.</button><button class="ghost preset">Your test looks good. Come back in one month.</button></div>
 <button id="genBtn">Generate signing avatar</button>
 <p class="status" id="sStatus" role="status"></p>
 <video id="avatar" controls playsinline aria-label="Signing avatar reply"></video>
 <div class="out" id="sOut" aria-live="polite">Avatar reply will appear here.</div>
 </section>
 </main>
+<footer style="max-width:1100px;margin:auto;padding:0 20px 40px;color:var(--mut);font-size:14px">
+<strong style="color:var(--ink)">Judges — try it in 60 seconds:</strong> 1) Tap “Try Sign-Speak sample ASL clip” (official Sign-Speak demo clip) or record/upload your own signing. 2) Read the IRIS 5 translation + triage card, tap Speak. 3) Type a staff reply (or tap a preset) and generate the signing avatar. No account needed.
+</footer>
 <script>
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -60,12 +68,12 @@ let lastText='';
 fetch('/api/health').then(r=>r.json()).then(h=>{
   $('health').textContent=h.apiKeyConfigured?'● Sign-Speak API connected ('+h.model+')':'● Demo mode: server API key not configured yet — UI fully wired, add SIGN_SPEAK_API_KEY to go live.';
 }).catch(()=>{});
-async function poll(kind,id,statusEl){
+async function poll(kind,id,statusEl){ const t0=Date.now();
   for(let i=0;i<90;i++){
     const r=await fetch(`/api/jobs/${kind}/${id}`); const d=await r.json();
     if(!r.ok) throw new Error(d.error||r.status);
-    statusEl.textContent='Status: '+d.status+' …';
-    if(d.status==='completed') return d;
+    statusEl.textContent='Status: '+d.status+' … '+((Date.now()-t0)/1000).toFixed(0)+'s';
+    if(d.status==='completed'){statusEl.textContent='Done in '+((Date.now()-t0)/1000).toFixed(1)+'s ✓';return d;}
     if(d.status==='failed'||d.status==='canceled') throw new Error('Job '+d.status+': '+JSON.stringify(d.error||''));
     await sleep(3000);
   } throw new Error('Timed out waiting for job');
@@ -73,15 +81,15 @@ async function poll(kind,id,statusEl){
 function showTranslation(d){
   lastText=d.text||(d.segments||[]).map(s=>s.text).join(' ')||'(no text returned)';
   const t=d.triage||{flags:[]};
-  $('pOut').className='out'+(t.urgent?' urgent':'');
+  $('pOut').className='out'+(t.level==='URGENT'?' urgent':t.level==='PRIORITY'?' priority':'');
   $('pOut').innerHTML='';
   const p=document.createElement('div'); p.textContent='“'+lastText+'”'; $('pOut').appendChild(p);
   if(t.flags.length){const f=document.createElement('div');f.innerHTML='<strong>Triage flags:</strong> '+
-    t.flags.map(x=>`<span class="flag">${x}</span>`).join('')+(t.urgent?' <strong style="color:var(--bad)">⚠ URGENT — alert staff now</strong>':'');
+    t.flags.map(x=>`<span class="flag ${t.level==='URGENT'?'urgentF':t.level==='PRIORITY'?'priorityF':''}">${x}</span>`).join('')+(t.level?` <strong>${t.level==='URGENT'?'⚠ URGENT — alert staff now':t.level}</strong> (score ${t.score??''})`:'');
     $('pOut').appendChild(f);}
   if(d.segments&&d.segments.length){const s=document.createElement('div');s.style.color='var(--mut)';
     s.textContent=d.segments.map(x=>`[${x.start?.toFixed?.(1)??x.start}s] ${x.text}`).join('\n');$('pOut').appendChild(s);}
-  $('speakBtn').disabled=false;
+  $('speakBtn').disabled=false; $('exportBtn').disabled=false; window._last=d;
 }
 async function translatePayload(payload){
   $('pStatus').textContent='Sending to IRIS 5…';
@@ -90,6 +98,12 @@ async function translatePayload(payload){
   showTranslation(await poll('sign/translations',d.id,$('pStatus')));
   $('pStatus').textContent='Done ✓';
 }
+$('sampleClipBtn').onclick=()=>{ $('vurl').value='https://www.sign-speak.com/landing/signcaption-demo.mp4'; $('urlBtn').click(); };
+$('sampleBtn').onclick=async()=>{ const d=await (await fetch('/api/sample-triage')).json();
+  showTranslation({text:d.text,triage:d.triage}); $('pStatus').textContent='SAMPLE text preview — not IRIS 5 output. Use the sample clip for a real translation.'; };
+$('exportBtn').onclick=()=>{ const d=window._last||{}; const txt='SignBridge Clinic transcript\n'+new Date().toISOString()+'\n\n'+lastText+'\n\nTriage: '+JSON.stringify(d.triage||{})+'\nSegments: '+JSON.stringify(d.segments||[])+'\n';
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'})); a.download='signbridge-transcript.txt'; a.click(); };
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{$('staffText').value=b.textContent;});
 $('urlBtn').onclick=async()=>{try{await translatePayload({videoUrl:$('vurl').value.trim()})}catch(e){$('pStatus').textContent='⚠ '+e.message}};
 $('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;

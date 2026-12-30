@@ -1,20 +1,7 @@
-# Demo video script (≤3:00) — SignBridge Clinic
-Record screen 1080p, captions on. Product frozen before recording.
-
-- **0:00–0:25 Problem (one person):** "Maya is Deaf. At the clinic desk
-  she's handed a pen. Her chest pain becomes a scribble, and nobody knows
-  it's urgent." Show the app, patient panel.
-- **0:25–1:40 Demo (golden path):** Play/record a signed clip → IRIS 5
-  translation appears with segments → triage flags light up
-  (chest/breathing, pain, duration) + URGENT banner → tap Speak, staff
-  hears it. Then staff types a reply → signing avatar plays it back.
-- **1:40–2:25 Why it matters (judges' words):** *Impact on the Deaf
-  community* — understood in her own language, immediately.
-  *Technical implementation* — IRIS 5 view model, files/translations/
-  generations/speech endpoints, key server-side. *Innovation* — triage
-  layer turns translation into a clinical signal. *Accessibility/UX* —
-  captions, aria-live, signed replies not text-only.
-- **2:25–2:55 Next:** realtime WebRTC captions at the desk, more
-  languages, pilot with one clinic. "SignBridge Clinic — sign in your
-  language, be understood."
-- **≤3:00 Stop.** Upload unlisted YouTube (garrfreelance account).
+# Demo video FINAL script (≤3:00, target 2:40) — record AFTER live URL + key verified
+Setup: 1080p screen record, captions ON, product frozen. Pre-generate the avatar reply once (keep tab ready) so no dead waiting; translation must be shown LIVE on a real ASL clip (official Sign-Speak sample clip button, or own consented clip). Never show SAMPLE preview as if real. Narration English, burned-in captions.
+- 0:00–0:20 Hook/problem: "Maya is Deaf. At the clinic desk she's handed a pen. Her chest pain becomes a scribble — and nobody knows it's urgent." Show app, patient panel.
+- 0:20–1:35 Golden path LIVE: tap sample clip/record → IRIS 5 translation + segments appear (elapsed timer visible) → triage card URGENT (chest/breathing, pain, duration) → tap Speak, staff hears it → staff preset reply → signing avatar plays with captions. Export transcript click (2s).
+- 1:35–2:20 Judges' criteria, their words: Impact 30% understood in her own language immediately; Technical 25% iris.5.view + files/translations/generations/speech, key server-side, tests pass; Innovation 20% triage layer turns translation into a clinical signal (negation-aware, no false alarm on "no chest pain" — show /api/triage or sample quickly if time); Accessibility 15% captions, aria-live, large type, signed replies not text-only.
+- 2:20–2:40 Next + close: realtime WebRTC desk captions, more sign languages, one-clinic pilot. "SignBridge Clinic — sign in your language, be understood." Show live URL + repo.
+Upload: YouTube unlisted (garrfreelance), title "SignBridge Clinic — IRIS 5 Hackathon Demo", description = pitch + live URL + repo. Verify plays logged-out, duration ≤3:00.

@@ -1,3 +1,6 @@
 .env
 *.log
 node_modules/
+SUBMISSION.md
+PARENT-BROWSER-PACKAGE.md
+demo-draft.mp4

@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: signbridge-clinic
+    runtime: node
+    plan: free
+    buildCommand: "echo zero-dep, nothing to build"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: SIGN_SPEAK_API_KEY
+        sync: false
+      - key: NODE_VERSION
+        value: "20"

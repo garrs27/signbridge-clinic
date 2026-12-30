@@ -47,3 +47,29 @@ path is signed video — not text-only, because ASL is the patient's language.
 Prototype: triage flags are keyword-based aids, not diagnosis; a qualified
 interpreter remains the standard for complex care. IRIS 5 accuracy is
 Sign-Speak's published benchmark, not ours.
+
+## Judges — try it in 60 seconds (no account)
+1. Open the live link. Tap **▶ Try Sign-Speak sample ASL clip** (official
+   Sign-Speak demo clip) — or record/upload your own signing, or paste a URL.
+2. IRIS 5 translation appears with timed segments, a colour-coded triage
+   card (URGENT / PRIORITY / ROUTINE + score) and elapsed-time status.
+   Tap **Speak** to hear it; **Export transcript** saves a .txt for the chart.
+3. Staff side: tap a preset or type a reply → **Generate signing avatar** →
+   the patient watches it signed, with captions.
+No clip handy? "Preview triage card (SAMPLE text)" shows the triage layer,
+clearly labelled as sample text, not IRIS output.
+
+## Architecture
+Browser (camera/upload/URL, aria-live output) → zero-dependency Node server
+(key server-side only, never in the browser) → Sign-Speak API v1:
+`/files` → `/sign/translations` (iris.5.view, VTT) → triage scoring
+(negation-aware: "no chest pain" does not false-alarm) → `/audio/speech`
+voice-out; staff text → `/sign/generations` avatar. Job polling with
+elapsed-time feedback; honest 503 + demo banner if the key is absent —
+the UI never dead-ends. `node test.js` = 6 smoke/unit checks, ALL PASS.
+
+## Deploy (free tier, stays up through judging Jan 1–5 2027)
+Render: New → Blueprint → this repo (`render.yaml` included) → set env
+`SIGN_SPEAK_API_KEY` → deploy → verify `/api/health` shows
+`apiKeyConfigured:true`. Or Docker: `docker build -t signbridge . &&
+docker run -e SIGN_SPEAK_API_KEY=… -p 8787:8787 signbridge`.
